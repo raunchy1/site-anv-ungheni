@@ -120,7 +120,8 @@
     "phone": "Telefon",
     "email": "E-mail",
     "hours": "Program",
-    "map": "Hartă"
+    "map": "Hartă",
+    "directions": "Cum ajungi la atelier — deschide în Google Maps"
   },
   "trust": {
     "warranty": "Garanție 2 ani",
@@ -138,7 +139,8 @@
     "product": "Bună ziua! Sunt interesat de:\n{title}\nCod: {code}\nCantitate: {qty}\n{url}",
     "unavailable": "Bună ziua! Mă interesează {title}.\nVăd că nu e disponibil — se poate comanda?\n{url}",
     "catalog": "Bună ziua! Caut anvelope {size}, {season}.\nCe aveți disponibil?",
-    "service": "Bună ziua! Vreau o programare pentru {service}."
+    "service": "Bună ziua! Vreau o programare pentru {service}.",
+    "general": "Bună ziua! Am o întrebare despre anvelope."
   },
   "cart": {
     "title": "Coșul tău",

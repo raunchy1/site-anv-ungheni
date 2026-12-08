@@ -21,7 +21,7 @@ export function WhatsAppButton({
     <a
       href={href ?? whatsappLink(message)}
       target="_blank"
-      rel="noopener"
+      rel="noopener noreferrer"
       className={cn(
         "inline-flex min-h-11 items-center justify-center gap-[var(--sp-2)] rounded-[var(--radius-sm)] px-[var(--sp-5)] text-300 font-medium",
         "transition-colors duration-[var(--dur-1)] ease-[var(--ease-out)]",

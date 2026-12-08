@@ -73,8 +73,13 @@ export function CookieBanner({ locale }: { locale: Locale }) {
       aria-modal="false"
       aria-labelledby="consim-titlu"
       className={
-        "fixed inset-x-0 bottom-0 z-50 border-t border-[var(--line)] bg-[var(--surface)] " +
-        "pb-[calc(56px+env(safe-area-inset-bottom))] sm:pb-[env(safe-area-inset-bottom)] " +
+        /* Pe mobil bara stă DEASUPRA barei fixe de navigare (56px), nu peste
+           ea. Varianta veche o lăsa la bottom-0 cu padding de 56px: fundalul
+           și zona de clic acopereau bara mobilă (z-50 peste z-40), deci la
+           prima vizită apăsarea pe WhatsApp lovea bannerul și nu se întâmpla
+           nimic — exact reclamația clientului. */
+        "fixed inset-x-0 bottom-[56px] z-50 border-t border-[var(--line)] bg-[var(--surface)] " +
+        "sm:bottom-0 sm:pb-[env(safe-area-inset-bottom)] " +
         "shadow-[0_-8px_24px_-12px_rgb(0_0_0/0.18)]"
       }
     >

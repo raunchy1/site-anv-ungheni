@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { IconPin } from "@/components/icons";
 import { useConsent, usePermis } from "@/lib/consent/store";
 
@@ -36,6 +37,13 @@ export function MapEmbed({
   const [mounted, setMounted] = useState(false);
   const permis = usePermis("harta");
   const { accepta } = useConsent();
+  const t = useTranslations("contact");
+
+  /* Ruta pornește din locația vizitatorului și se termină pe pinul exact al
+     atelierului (coordonatele din settings = pinul profilului Google
+     „Service roti complect .Anvelopen"). Un link simplu, fără iframe și fără
+     cookie-uri: merge și fără consimțământul pentru hartă. */
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
   useEffect(() => {
     if (mounted || !ref.current) return;
@@ -51,11 +59,8 @@ export function MapEmbed({
   }, [mounted, permis]);
 
   return (
-    <div
-      ref={ref}
-      className={className}
-      style={{ height }}
-    >
+    <div className={className}>
+      <div ref={ref} style={{ height }}>
       {mounted && permis ? (
         <iframe
           title={title}
@@ -84,6 +89,16 @@ export function MapEmbed({
           ) : null}
         </button>
       )}
+      </div>
+      <a
+        href={directionsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex min-h-11 items-center gap-[var(--sp-2)] border-t border-[var(--line)] bg-[var(--surface)] px-[var(--sp-4)] py-[var(--sp-2)] text-200 font-medium text-[var(--ink-strong)] underline decoration-[var(--line-strong)] underline-offset-[6px] transition-colors duration-[var(--dur-1)] hover:decoration-[var(--ink-strong)]"
+      >
+        <IconPin size={16} />
+        {t("directions")}
+      </a>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import type { Settings } from "@/lib/types";
  */
 export function MobileBar({ settings }: { settings: Settings }) {
   const t = useTranslations("nav");
+  const tWa = useTranslations("wa");
   void settings;
 
   // `min-w-0` + `truncate`: fara ele, „Catalog anvelope" se rupe pe doua randuri
@@ -23,7 +24,7 @@ export function MobileBar({ settings }: { settings: Settings }) {
       <div className="flex h-[56px]">
         <Link href="/catalog" className={item}><IconTyre size={20} /><span>{t("catalogShort")}</span></Link>
         <Link href="/catalog" className={item}><IconSearch size={20} /><span>{t("search")}</span></Link>
-        <a href={whatsappLink("Bună ziua!")} target="_blank" rel="noopener" className={item}>
+        <a href={whatsappLink(tWa("general"))} target="_blank" rel="noopener noreferrer" className={item}>
           <IconWhatsApp size={20} />
           <span>WhatsApp</span>
         </a>
