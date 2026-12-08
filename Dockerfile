@@ -44,6 +44,12 @@ FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 
+# Task-urile programate din Coolify cheama /api/cron/sync cu `curl` din
+# interiorul containerului. Fara pachetul asta, rularea moare cu
+# „sh: line 0: curl: not found" (si dupa 10 esecuri Coolify dezactiveaza
+# task-ul), deci sincronizarea nu porneste deloc.
+RUN apk add --no-cache curl
+
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
 
 COPY --from=build /app/public ./public
