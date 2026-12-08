@@ -40,7 +40,7 @@ import { insert, insertReturning } from '../pandashop/db-write.mjs';
 import { indexeazaCatalogul, potriveste, potrivireRelaxata } from '../pandashop/match.mjs';
 import { parseTitle } from '../pandashop/parse-title.mjs';
 import { normalizeSeason } from '../../scraper/parse-product.mjs';
-import { slugRo, slugRu, titluCatalog } from '../pandashop/slug.mjs';
+import { slugRo, slugRu, titluCatalog, diferentiatoriSlug, slugLiber } from '../pandashop/slug.mjs';
 import { calculeazaPret } from '../pandashop/pricing.mjs';
 import { pregatesteImagini } from '../pandashop/images.mjs';
 import { esteExclus, REZERVATE, meta } from '../pandashop/import.mjs';
@@ -173,12 +173,12 @@ export function normalizeaza(sursa, { branduri, sluguriRo, sluguriRu, reguli, fo
    */
   if (!pret) motive.push('preț lipsă sau neplauzibil');
 
-  const slug_ro = slugRo(titluRo);
-  const slug_ru = slugRu(titluRu || titluRo);
+  /* Coliziunea de slug se rezolvă cu sufix determinist (vezi slug.mjs), nu cu
+     carantină: cheia naturală a stabilit deja că e altă anvelopă. */
+  const tokeni = diferentiatoriSlug(t, sursa);
+  const slug_ro = slugLiber(slugRo(titluRo), sluguriRo, REZERVATE, tokeni, sursa.id);
+  const slug_ru = slugLiber(slugRu(titluRu || titluRo), sluguriRu, REZERVATE, tokeni, sursa.id);
   if (!slug_ro) motive.push('slug RO gol');
-  if (sluguriRo.has(slug_ro)) motive.push(`coliziune slug RO: ${slug_ro}`);
-  if (slug_ru && sluguriRu.has(slug_ru)) motive.push(`coliziune slug RU: ${slug_ru}`);
-  if (REZERVATE.has(slug_ro) || REZERVATE.has(slug_ru)) motive.push('slug rezervat de o rută a site-ului');
 
   /*
    * Stocul lor, nu al nostru: `availability` din listarea lor („in-stock" sau

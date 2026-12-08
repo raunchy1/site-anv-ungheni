@@ -30,8 +30,21 @@ const IMPERIAL = /(?<![\d.])(\d{2})\s*[x×\/]\s*(\d{1,2}[.,]\d{1,2})\s*R?\s*(\d{
  * `Z?` intre profil si R: catalogul lor scrie si „205/50Z R17", cu indicele de
  * viteza lipit de profil. Fara el, dimensiunea ramanea necitita si produsul
  * nepotrivit — 3 anvelope Laufenn.
+ *
+ * Separatorul poate fi si cratima: „205-55 R16" apare in listari scrise de
+ * mana. Nu se confunda cu indicele de sarcina („102/100R 8PR"), pentru ca
+ * dupa profil se cere in continuare R + janta de doua cifre.
  */
-const METRIC = /(\d{2,3}(?:[.,]\d+)?)\s*[/x]\s*(\d{2,3}(?:[.,]\d+)?)\s*Z?\s*(?:R|ZR)\s*(\d{2}(?:[.,]\d+)?C?)/i;
+const METRIC = /(\d{2,3}(?:[.,]\d+)?)\s*[/x-]\s*(\d{2,3}(?:[.,]\d+)?)\s*Z?\s*(?:R|ZR)\s*(\d{2}(?:[.,]\d+)?C?)/i;
+/*
+ * ANVELOPELE DIAGONALE, in toli: „7.50-16", „6.50 R16C", „9.5-24".
+ * Latimea e zecimala si are o singura cifra inainte de punct — exact ce
+ * METRIC_NO_ASPECT nu prinde (cere 2-3 cifre), iar cratima in loc de R nu
+ * o prinde nimeni. Sunt marfa si agricole; fara ele, produsul ramane fara
+ * dimensiune si nepotrivit. Zecimala e semnul distinctiv: o latime metrica
+ * reala e intreaga, de la 125 la 455.
+ */
+const BIAS = /(?<![\d.])(\d{1,2}[.,]\d{1,2})\s*[-–]?\s*R?\s*(\d{2})(LT|C)?(?![\d.])/i;
 /*
  * `\/?` inainte de R: „185/R14C" e o dimensiune de marfa fara profil, scrisa cu
  * bara desi nu urmeaza niciun numar. Apare la Petlas si Nereus.
@@ -85,6 +98,20 @@ export function parseSize(raw) {
       overall_diameter_in: null,
       section_width_in: null,
       size_raw: `${num(m[1])}/${num(m[2])} R${m[3].toUpperCase()}`,
+    };
+  }
+
+  const b = s.match(BIAS);
+  if (b) {
+    const sufix = (b[3] ?? '').toUpperCase();
+    return {
+      size_system: 'imperial',
+      width: null,
+      aspect: null,
+      diameter: `R${b[2]}${sufix === 'C' ? 'C' : ''}`,
+      overall_diameter_in: null,
+      section_width_in: num(b[1]),
+      size_raw: `${num(b[1])} R${b[2]}${sufix === 'C' ? 'C' : ''}`,
     };
   }
 

@@ -56,3 +56,68 @@ export function slugRu(titlu) {
 export function slugPereche(titluRo, titluRu) {
   return { slug_ro: slugRo(titluRo), slug_ru: slugRu(titluRu ?? titluRo) };
 }
+
+/*
+ * COLIZIUNEA DE SLUG NU MAI E MOTIV DE CARANTINĂ.
+ *
+ * Până acum, un slug deja ocupat oprea produsul întreg. Măsurat pe rularea
+ * pneu din 8 decembrie 2026: 13 anvelope au picat așa, în ambele limbi, și
+ * au împins carantina peste pragul de 30% — importul s-a oprit fără să scrie
+ * nimic, deși anvelopele erau bune. Coliziunea nu înseamnă duplicat: cheia
+ * naturală a spus deja că e altă anvelopă (alt indice, altă omologare, alt
+ * model scris cu punctuație diferită — „Quatrac PRO+" și „Quatrac PRO" dau
+ * același slug, pentru că „+" dispare la cratime). Duplicatul adevărat e
+ * prins de cheia naturală, înainte să ajungă aici.
+ *
+ * Deci slug-ul se rezolvă, nu se pedepsește: se adaugă, în ordine, tokenii
+ * care chiar deosebesc anvelopa asta de cea care ține slug-ul — omologarea,
+ * indicii, XL, runflat, crampoanele — doar cei care nu sunt deja în slug.
+ * Dacă nici așa nu se eliberează (modele deosebite doar prin punctuație),
+ * coada e codul furnizorului: unic per produs și stabil între rulări.
+ *
+ * Stabilitatea nu depinde de ordinea rulărilor: slug-ul se generează o
+ * singură dată, la creare. După aceea produsul e regăsit după cheia
+ * naturală sau după cod, iar slug-ul nu se mai regenerează niciodată.
+ */
+
+/** Tokenii care deosebesc o anvelopă de alta cu același titlu-slag. */
+export function diferentiatoriSlug(t, sursa = {}) {
+  const tokeni = [];
+  if (t?.oe) tokeni.push(t.oe === 'star' ? 'bmw' : t.oe);
+  if (t?.loadIndex || t?.speedIndex) {
+    tokeni.push(`${t.loadIndex ?? ''}${t.speedIndex ?? ''}`.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  }
+  if (t?.isXl) tokeni.push('xl');
+  if (t?.isRunflat) tokeni.push('runflat');
+  if (sursa.isStudded || t?.isStudded) tokeni.push('cu-crampoane');
+  return tokeni.filter(Boolean);
+}
+
+/**
+ * Primul slug liber din lanțul determinist: baza, baza+tokeni (cumulativ,
+ * sărind tokenii deja prezenți ca segment), baza+cod, baza+cod-2, -3…
+ * `luate` și `rezervate` sunt mulțimi de slug-uri interzise.
+ */
+export function slugLiber(baza, luate, rezervate, tokeni = [], id = '') {
+  if (!baza) return baza;
+  const ocupat = (s) => luate.has(s) || rezervate.has(s);
+  if (!ocupat(baza)) return baza;
+
+  const segmente = new Set(baza.split('-'));
+  let candidat = baza;
+  for (const tok of tokeni) {
+    if (!tok || segmente.has(tok)) continue;
+    candidat = `${candidat}-${tok}`;
+    if (!ocupat(candidat)) return candidat;
+  }
+
+  const cod = String(id ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (cod) {
+    candidat = `${baza}-${cod}`;
+    if (!ocupat(candidat)) return candidat;
+  }
+  for (let n = 2; ; n++) {
+    candidat = cod ? `${baza}-${cod}-${n}` : `${baza}-${n}`;
+    if (!ocupat(candidat)) return candidat;
+  }
+}

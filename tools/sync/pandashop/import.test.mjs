@@ -53,16 +53,46 @@ test('brand necunoscut → carantină, niciodată creat automat', () => {
   assert.equal(rand.brand_id, null, 'nu se inventează un brand nou');
 });
 
-test('coliziunea de slug oprește importul, nu adaugă sufix', () => {
+test('coliziunea de slug se rezolvă cu sufix determinist, nu cu carantină', () => {
+  /* Rularea pneu din 8 decembrie 2026: 13 anvelope bune au picat pe coliziune
+     și au oprit importul întreg peste pragul de carantină. Cheia naturală a
+     spus deja că e altă anvelopă; slug-ul se deosebește, nu se pedepsește. */
   const ctx = context({ sluguriRo: new Set(['crosswind-grip-peak-4s-165-65-r15-81t']) });
   const { motive, rand } = normalizeaza(produsul(), ctx);
-  assert.ok(motive.some((m) => m.startsWith('coliziune slug RO')));
-  assert.equal(rand.slug_ro, 'crosswind-grip-peak-4s-165-65-r15-81t', 'slug-ul rămâne cel generat, fără „-1"');
+  assert.deepEqual(motive, [], motive.join(' | '));
+  /* Tokenii (81t) sunt deja în slug, deci coada e codul furnizorului. */
+  assert.equal(rand.slug_ro, 'crosswind-grip-peak-4s-165-65-r15-81t-01212005');
+  /* Același produs, aceeași stare a catalogului → același slug, de fiecare dată. */
+  const dinNou = normalizeaza(produsul(), ctx).rand;
+  assert.equal(dinNou.slug_ro, rand.slug_ro, 'rezolvarea e deterministă între rulări');
 });
 
-test('un slug care se ciocnește cu o rută a site-ului e oprit', () => {
-  const { motive } = normalizeaza(produsul({ titleRo: 'Contact', titleRu: 'Contact' }), context());
-  assert.ok(motive.some((m) => m.includes('rezervat')), motive.join(' | '));
+test('coliziunea pe RU se rezolvă la fel, independent de RO', () => {
+  const ctx = context({ sluguriRu: new Set(['crosswind-grip-peak-4s-16565-r15-81t']) });
+  const { motive, rand } = normalizeaza(produsul(), ctx);
+  assert.deepEqual(motive, [], motive.join(' | '));
+  assert.equal(rand.slug_ro, 'crosswind-grip-peak-4s-165-65-r15-81t', 'RO liber rămâne neatins');
+  assert.equal(rand.slug_ru, 'crosswind-grip-peak-4s-16565-r15-81t-01212005');
+});
+
+test('runflat-ul deosebește slug-ul înaintea codului de furnizor', () => {
+  /* Titlul spune „RFT", slug-ul ține „rft"; tokenul „runflat" nu e segment,
+     deci el e primul diferențiator care eliberează slug-ul. */
+  const ctx = context({ sluguriRo: new Set(['michelin-pilot-sport-4-225-45-r17-94y-rft']) });
+  const { motive, rand } = normalizeaza(produsul({
+    titleRo: 'Anvelopa Michelin Pilot Sport 4 225/45 R17 94Y RFT',
+    titleRu: 'Шина Michelin Pilot Sport 4 225/45 R17 94Y RFT',
+    brandRaw: 'Michelin',
+  }), ctx);
+  assert.deepEqual(motive, [], motive.join(' | '));
+  assert.equal(rand.slug_ro, 'michelin-pilot-sport-4-225-45-r17-94y-rft-runflat');
+});
+
+test('un slug care se ciocnește cu o rută a site-ului primește sufix, nu carantină', () => {
+  const { motive, rand } = normalizeaza(produsul({ titleRo: 'Contact', titleRu: 'Contact' }), context());
+  assert.ok(!motive.some((m) => m.includes('rezervat')), motive.join(' | '));
+  assert.ok(!REZERVATE.has(rand.slug_ro), `slug-ul rezultat nu mai e rezervat: ${rand.slug_ro}`);
+  assert.equal(rand.slug_ro, 'contact-01212005');
 });
 
 test('fără preț nu e carantină, e listă de așteptare', () => {

@@ -31,7 +31,7 @@ import { readAll, readBrands } from './db.mjs';
 import { insert, insertReturning, update } from './db-write.mjs';
 import { parseTitle } from './parse-title.mjs';
 import { normalizeSeason } from '../../scraper/parse-product.mjs';
-import { slugRo, slugRu, titluCatalog } from './slug.mjs';
+import { slugRo, slugRu, titluCatalog, diferentiatoriSlug, slugLiber } from './slug.mjs';
 import { calculeazaPret } from './pricing.mjs';
 import { pregatesteImagini } from './images.mjs';
 import { detecteaza } from './detect.mjs';
@@ -88,12 +88,12 @@ export function normalizeaza(sursa, { branduri, sluguriRo, sluguriRu, reguli }) 
 
   const pret = calculeazaPret(sursa.priceMdl, brand?.name, reguli);
 
-  const slug_ro = slugRo(titluRo);
-  const slug_ru = slugRu(titluRu || titluRo);
+  /* Coliziunea de slug se rezolvă cu sufix determinist (vezi slug.mjs), nu cu
+     carantină: cheia naturală a stabilit deja că e altă anvelopă. */
+  const tokeni = diferentiatoriSlug(t, sursa);
+  const slug_ro = slugLiber(slugRo(titluRo), sluguriRo, REZERVATE, tokeni, sursa.id);
+  const slug_ru = slugLiber(slugRu(titluRu || titluRo), sluguriRu, REZERVATE, tokeni, sursa.id);
   if (!slug_ro) motive.push('slug RO gol');
-  if (sluguriRo.has(slug_ro)) motive.push(`coliziune slug RO: ${slug_ro}`);
-  if (slug_ru && sluguriRu.has(slug_ru)) motive.push(`coliziune slug RU: ${slug_ru}`);
-  if (REZERVATE.has(slug_ro) || REZERVATE.has(slug_ru)) motive.push('slug rezervat de o rută a site-ului');
 
   const rand = {
     /* `legacy_product_id` e NOT NULL UNIQUE din vremea OpenCart. Produsele venite

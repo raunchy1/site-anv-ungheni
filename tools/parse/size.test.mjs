@@ -167,3 +167,37 @@ test('diametrele mari cu zecimale rămân întregi', () => {
   // `\\d{2}` nu trebuie să taie „R22.5" în „R22".
   assert.deepEqual(pick(parseSize('Double Coin RLB1 315/80 R22.5 157/154L')), { w: 315, a: 80, d: 'R22.5' });
 });
+
+test('metric — separatorul cratimă', () => {
+  // „205-55 R16" apare în listări scrise de mână; după profil se cere tot
+  // R + jantă de două cifre, deci indicele de sarcină nu poate fi confundat.
+  assert.deepEqual(pick(parseSize('Ceat WinterDrive 205-55 R16 91V')), { w: 205, a: 55, d: 'R16' });
+  assert.deepEqual(pick(parseSize('Triangle TR645 185 R14C 102/100R 8PR')), { w: 185, a: null, d: 'R14C' },
+    'regresia cu pliurile rămâne reparată și cu separatorul nou');
+});
+
+test('diagonale în țoli — lățime zecimală, cu cratimă sau cu R', () => {
+  // Marfă și agricole: „7.50-16" are o singură cifră înainte de punct, deci
+  // forma metrică fără profil nu-l prindea, iar cratima nu o prindea nimeni.
+  const bias = (raw) => parseSize(raw);
+  assert.deepEqual(
+    { s: bias('Petlas PA40 7.50-16 112L').size_system, sec: bias('Petlas PA40 7.50-16 112L').section_width_in, d: bias('Petlas PA40 7.50-16 112L').diameter },
+    { s: 'imperial', sec: 7.5, d: 'R16' },
+  );
+  assert.equal(bias('Nereus NS913 6.50 R16C 107/102R').diameter, 'R16C');
+  assert.equal(bias('Nereus NS913 6.50 R16C 107/102R').section_width_in, 6.5);
+  assert.equal(bias('Ceva Agricol 9.5-24').diameter, 'R24');
+  assert.equal(bias('Ceva Agricol 9.5-24').section_width_in, 9.5);
+  assert.equal(bias('Ceva 11.2-24 114A8').diameter, 'R24');
+  assert.equal(bias('Ceva 11.2 R24').section_width_in, 11.2, 'forma cu R rămâne citită la fel');
+  assert.equal(bias('Petlas 7,50-16').section_width_in, 7.5, 'virgula zecimală e acceptată');
+});
+
+test('diagonala nu fură dimensiunile metrice sau imperiale', () => {
+  check('205/55 R16', { size_system: 'metric', width: 205, aspect: 55, diameter: 'R16' });
+  check('31x10.50 R15', { size_system: 'imperial', overall_diameter_in: 31, section_width_in: 10.5, diameter: 'R15' });
+  check('185 R14', { size_system: 'metric', width: 185, aspect: null, diameter: 'R14' });
+  // Un număr zecimal fără jantă de două cifre după el nu e o dimensiune.
+  assert.equal(parseSize('Model 4.5 Ceva').size_raw, null);
+  assert.equal(parseSize('Foxwell T10 12.99').size_raw, null);
+});

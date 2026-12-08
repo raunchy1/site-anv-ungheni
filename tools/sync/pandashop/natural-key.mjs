@@ -23,9 +23,10 @@ const PREFIX = /^\s*(anvelopa|anvelope|anvelopă|cauciuc|шина|шины|ав�
 
 /** Tokenii de dimensiune și indici, care la ei stau lipiți în `model`. */
 const SIZE_TOKENS = [
-  /\b\d{2,3}[\/x]\d{2,3}\s*(?:z)?r\s*\d{1,2}(?:\.\d)?c?\b/gi,   // 225/40 R18
+  /\b\d{2,3}[\/x-]\d{2,3}\s*(?:z)?r\s*\d{1,2}(?:\.\d)?c?\b/gi,   // 225/40 R18, 225-40 R18
   /\b\d{2,3}\s*(?:z)?r\s*\d{1,2}c?\b/gi,                        // 185 R14
   /\b\d{2}x\d{1,2}[.,]\d{1,2}\s*r?\s*\d{2}\b/gi,                // 31x10.50 R15
+  /\b\d{1,2}[.,]\d{1,2}\s*[-–]?\s*r?\s*\d{2}(?:lt|c)?\b/gi,     // 7.50-16, 9.5 R24 (diagonale, în țoli)
   /\b\d{2,3}\/\d{2,3}\b/gi,
 ];
 /*

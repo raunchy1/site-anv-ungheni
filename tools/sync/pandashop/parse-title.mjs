@@ -42,7 +42,7 @@ export function parseTitle(title, knownBrands = []) {
 
   /* Restul dintre brand și dimensiune e modelul. */
   const afterBrand = brand ? body.slice(brand.length).trim() : body;
-  const sizeAt = size.size_raw ? afterBrand.search(/\d{2,3}\s*[\/x]|\d{2,3}\s*(?:Z)?R\s*\d/i) : -1;
+  const sizeAt = size.size_raw ? afterBrand.search(/\d{2,3}\s*[\/x-]|\d{2,3}\s*(?:Z)?R\s*\d|\d{1,2}[.,]\d{1,2}\s*[-–]?\s*R?\s*\d{2}\b/i) : -1;
   const model = (sizeAt > 0 ? afterBrand.slice(0, sizeAt) : afterBrand).trim();
 
   /* Indicii: se caută DUPĂ dimensiune, ca „225/40" să nu fie citit ca „225 kg / 40".
@@ -51,7 +51,7 @@ export function parseTitle(title, knownBrands = []) {
      de sarcină-viteză. A ieșit la iveală în dry-run-ul corecției, nu în producție. */
   const tail = sizeAt >= 0 ? afterBrand.slice(sizeAt) : afterBrand;
   const afterSize = size.size_raw
-    ? tail.replace(/\d{2,3}(?:\s*[\/x]\s*\d{1,3}(?:[.,]\d{1,2})?)?\s*(?:Z)?R\s*\d{1,2}(?:[.,]\d)?C?/i, ' ')
+    ? tail.replace(/\d{2,3}(?:\s*[\/x-]\s*\d{1,3}(?:[.,]\d{1,2})?)?\s*(?:Z)?R\s*\d{1,2}(?:[.,]\d)?C?|\d{1,2}[.,]\d{1,2}\s*[-–]?\s*R?\s*\d{2}(?:LT|C)?/i, ' ')
     : tail;
   const idx = afterSize.match(IDX);
 

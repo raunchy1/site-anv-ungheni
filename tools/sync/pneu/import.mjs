@@ -46,10 +46,10 @@ import { titluMarca, maiBunDintre } from './json-source.mjs';
 import { scrieSurse, citesteSursa } from './sources.mjs';
 import { readAll, readBrands } from '../pandashop/db.mjs';
 import { insert, insertReturning } from '../pandashop/db-write.mjs';
-import { indexeazaCatalogul, potriveste, potrivireRelaxata } from '../pandashop/match.mjs';
+import { indexeazaCatalogul, potriveste, potrivireRelaxata, cheieDin } from '../pandashop/match.mjs';
 import { parseTitle } from '../pandashop/parse-title.mjs';
 import { normalizeSeason } from '../../scraper/parse-product.mjs';
-import { slugRo, slugRu, titluCatalog } from '../pandashop/slug.mjs';
+import { slugRo, slugRu, titluCatalog, diferentiatoriSlug, slugLiber } from '../pandashop/slug.mjs';
 import { calculeazaPret } from '../pandashop/pricing.mjs';
 import { pregatesteImagini } from '../pandashop/images.mjs';
 import { esteExclus, REZERVATE, meta } from '../pandashop/import.mjs';
@@ -106,12 +106,12 @@ export function normalizeaza(sursa, { branduri, sluguriRo, sluguriRu, reguli, fo
    */
   if (!pret) motive.push('preț lipsă sau neplauzibil');
 
-  const slug_ro = slugRo(titluRo);
-  const slug_ru = slugRu(titluRu || titluRo);
+  /* Coliziunea de slug se rezolvă cu sufix determinist (vezi slug.mjs), nu cu
+     carantină: cheia naturală a stabilit deja că e altă anvelopă. */
+  const tokeni = diferentiatoriSlug(t, sursa);
+  const slug_ro = slugLiber(slugRo(titluRo), sluguriRo, REZERVATE, tokeni, sursa.id);
+  const slug_ru = slugLiber(slugRu(titluRu || titluRo), sluguriRu, REZERVATE, tokeni, sursa.id);
   if (!slug_ro) motive.push('slug RO gol');
-  if (sluguriRo.has(slug_ro)) motive.push(`coliziune slug RO: ${slug_ro}`);
-  if (slug_ru && sluguriRu.has(slug_ru)) motive.push(`coliziune slug RU: ${slug_ru}`);
-  if (REZERVATE.has(slug_ro) || REZERVATE.has(slug_ru)) motive.push('slug rezervat de o rută a site-ului');
 
   /*
    * Stocul lor, nu al nostru. `snapshot.mjs` a hotărât deja, din `stock` și
@@ -231,7 +231,7 @@ export async function ruleaza(opts = {}) {
 
   const rezultate = {
     gasite: [], candidati: [], ambigue: [], excluse: [],
-    carantina: [], carantinaSursa: [], erori: [],
+    carantina: [], carantinaSursa: [], erori: [], dubluri: [],
   };
   const brandNecunoscut = new Map();
 
@@ -379,9 +379,26 @@ export async function ruleaza(opts = {}) {
     .slice(0, limit === Infinity ? undefined : limit);
 
   /* ------------------------------------------------------------- normalizare */
+  /*
+   * ACEEAȘI ANVELOPĂ, DE DOUĂ ORI ÎN ACEEAȘI FOTOGRAFIE.
+   *
+   * Cheia naturală e identitatea: doi candidați cu aceeași cheie sunt
+   * aceeași anvelopă scrisă de două ori la ei, nu două produse. Până acum
+   * al doilea pica în carantină pe coliziune de slug — corect ca efect, dar
+   * numărat ca eșec al nostru la întrerupător. Acum se creează o singură
+   * fișă, iar rândul în plus intră în raport la `dubluri`, ca la conflictele
+   * de legare. Dacă prima apariție pică ea însăși (fără poză, de pildă),
+   * cheia nu se marchează: a doua are voie să încerce.
+   */
   const pregatite = [];
+  const cheiPregatite = new Map();
   let n = 0;
-  for (const { p } of deImportat) {
+  for (const { p, t } of deImportat) {
+    const cheie = cheieDin(t);
+    if (cheiPregatite.has(cheie)) {
+      rezultate.dubluri.push({ p, inLocul: cheiPregatite.get(cheie) });
+      continue;
+    }
     const { rand, motive, pret, exclus } = normalizeaza(p, {
       branduri, sluguriRo, sluguriRu, reguli: setari.pricing_rules, folosite,
     });
@@ -395,6 +412,7 @@ export async function ruleaza(opts = {}) {
       if (eImg.length) rezultate.erori.push({ id: p.id, motiv: `imagini ratate (${eImg.length})` });
       if (motive.length) { rezultate.carantina.push({ p, motive, rand }); continue; }
       pregatite.push({ p, rand, imgs, pret });
+      cheiPregatite.set(cheie, p.id);
       sluguriRo.add(rand.slug_ro);
       if (rand.slug_ru) sluguriRu.add(rand.slug_ru);
     } catch (e) {
@@ -412,10 +430,14 @@ export async function ruleaza(opts = {}) {
      ~40% din anvelopele noi n-au poză la ei. Merg în carantină ca oricare, iar
      `poze-din-catalog.mjs` le dă apoi fotografia modelului, dacă o avem. */
   const stricateDeNoi = rezultate.carantina.filter((c) => c.motive.some((m) => !/^nicio imagine/.test(m)));
-  const rataCarantina = deImportat.length ? stricateDeNoi.length / deImportat.length : 0;
+  /* Dublurile din fotografia lor nu sunt nici eșecuri, nici încercări: ies
+     din numitor, ca și codurile deja legate, altfel ar dilua rata. */
+  const incercate = deImportat.length - rezultate.dubluri.length;
+  const rataCarantina = incercate > 0 ? stricateDeNoi.length / incercate : 0;
   spune(`\n${aplica ? 'APLIC' : 'DRY-RUN — nu se scrie nimic'}`);
   spune(`  de legat (le avem deja):  ${rezultate.gasite.length} (${legaturiNoi.length} legături noi)`);
   spune(`  de importat:              ${pregatite.length}`);
+  if (rezultate.dubluri.length) spune(`  dubluri în fotografia lor (aceeași cheie, o singură fișă): ${rezultate.dubluri.length}`);
   spune(`  în carantină:             ${rezultate.carantina.length}`);
   spune(`  fără dimensiune parsabilă (rămân la ei): ${rezultate.carantinaSursa.length}`);
   spune(`  erori:                    ${rezultate.erori.length}`);
@@ -517,6 +539,7 @@ function scrieRaport({ rezultate, pregatite, lor, brandNecunoscut, fantomeAcoper
       carantina: rezultate.carantina.length,
       carantinaSursa: rezultate.carantinaSursa.length,
       conflicte: (rezultate.conflicte ?? []).length,
+      dubluri: (rezultate.dubluri ?? []).length,
       erori: rezultate.erori.length,
     },
     brandNecunoscut: [...brandNecunoscut.entries()].map(([n, l]) => ({ brand: n, produse: l.length, exemplu: l[0].titleRo })),
@@ -524,6 +547,9 @@ function scrieRaport({ rezultate, pregatite, lor, brandNecunoscut, fantomeAcoper
     conflicte: (rezultate.conflicte ?? []).map(({ p, produs, inLocul }) => ({
       produsulNostru: produs.id, titluNostru: produs.title_ro,
       nelegata: p.id, titluLor: p.titleRo, pretLor: p.priceMdl, legataInSchimb: inLocul,
+    })),
+    dubluri: (rezultate.dubluri ?? []).map(({ p, inLocul }) => ({
+      necreata: p.id, titluLor: p.titleRo, pretLor: p.priceMdl, creataInSchimb: inLocul,
     })),
     ambigue: rezultate.ambigue.slice(0, 100).map(({ p, candidati }) => ({ id: p.id, titlu: p.titleRo, candidati: candidati.map((c) => `#${c.id} ${c.slug_ro}`) })),
     carantina: [...rezultate.carantina, ...rezultate.carantinaSursa].slice(0, 400).map((c) => ({ id: c.p.id, titlu: c.p.titleRo, motive: c.motive })),
