@@ -171,6 +171,22 @@ function hashNumeric(id) {
 }
 
 /**
+ * Lotul unei rulări: cel mult `maxNoi` produse noi, în ordine deterministă —
+ * codul furnizorului crescător, comparație de text. ID-urile pandashop au
+ * zerouri în față („00170643") și unele sunt UUID-uri; o comparație numerică
+ * ar amesteca ID-uri distincte, cea de text e o ordine totală stabilă.
+ *
+ * Restul se AMÂNĂ, nu se aruncă: pentru ele nu se scrie nimic în
+ * `pandashop_seen`, deci următoarea rulare le detectează din nou și continuă
+ * restanța. Funcție pură, ca să poată fi testată fără rețea și fără bază.
+ */
+export function alegeLot(noi, maxNoi, limit = Infinity) {
+  const ordonate = [...noi].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const marime = Math.max(0, Math.min(maxNoi, limit));
+  return { lot: ordonate.slice(0, marime), amanate: ordonate.slice(marime) };
+}
+
+/**
  * O rulare completă. CLI-ul și cronul apelează exact funcția asta — nu există
  * două căi de cod care s-ar putea comporta diferit în producție față de mână.
  *
@@ -178,8 +194,9 @@ function hashNumeric(id) {
  */
 export async function ruleaza(opts = {}) {
   const { apply: aplica = false, limit = Infinity, full = false, simuleaza = 0, actor = 'manual' } = opts;
-  /* Pragul se poate ridica explicit pentru O rulare — după o pauză lungă a
-     cronului, când restanța e reală, nu un semn că s-a stricat ceva. */
+  /* Mărimea lotului unei rulări. Se poate ridica explicit pentru O rulare
+     (`?max=N`) — după o pauză lungă a cronului, când restanța e reală și
+     vrei să se golească mai repede, nu în loturi de câte 100. */
   const maxNoi = opts.maxNoi ?? config.breakers.maxNewPerRun;
   const log = opts.log ?? console.log;
   const t0 = Date.now();
@@ -189,7 +206,7 @@ export async function ruleaza(opts = {}) {
   const setari = (await readAll('settings', 'sync_enabled,pricing_rules'))[0] ?? {};
   if (setari.sync_enabled === false) {
     spune('sincronizarea e oprită din admin (settings.sync_enabled = false)');
-    return { oprit: 'din_admin', jurnal, importate: [], carantina: [], faraPret: [], erori: [], excluse: [] };
+    return { oprit: 'din_admin', jurnal, importate: [], carantina: [], faraPret: [], erori: [], excluse: [], detectate: 0, amanate: 0 };
   }
 
   spune('· citesc catalogul nostru…');
@@ -232,17 +249,23 @@ export async function ruleaza(opts = {}) {
   const { noi } = await detecteaza({ cunoscute, source, full: full || simuleaza > 0 });
   spune(`· produse noi detectate: ${noi.length}`);
 
-  /* Întrerupătorul, înainte de orice scriere. */
-  if (noi.length > maxNoi) {
-    throw new Error(`${noi.length} produse noi, peste pragul de ${maxNoi} — se oprește fără să scrie`);
+  /* Pragul nu mai oprește rularea, o împarte în loturi (vezi `alegeLot`).
+     Rostul lui rămâne: o singură rulare nu scrie mai mult de `maxNoi` produse
+     noi, oricât de mare e restanța — un feed stricat nu poate rescrie
+     catalogul dintr-o dată. Dar o restanță reală (cron oprit o lună, 589 de
+     produse acumulate) nu mai blochează importul pentru totdeauna: se
+     golește în câteva rulări. Întrerupătorul care oprește o rulare suspectă
+     rămâne cel de carantină, calculat pe lotul încercat. */
+  const { lot: deImportat, amanate } = alegeLot(noi, maxNoi, limit);
+  if (amanate.length) {
+    spune(`· lotul rulării: ${deImportat.length} produse (prag ${maxNoi}/rulare); ${amanate.length} amânate pentru rulările următoare`);
   }
   if (noi.length === 0) {
     spune('  nimic de făcut');
-    return { jurnal, importate: [], carantina: [], faraPret: [], erori: [], excluse: [], durata: Date.now() - t0 };
+    return { jurnal, importate: [], carantina: [], faraPret: [], erori: [], excluse: [], detectate: 0, amanate: 0, durata: Date.now() - t0 };
   }
 
-  const deImportat = noi.slice(0, limit);
-  const rezultate = { importate: [], carantina: [], faraPret: [], erori: [], excluse: [], legate: [] };
+  const rezultate = { importate: [], carantina: [], faraPret: [], erori: [], excluse: [], legate: [], detectate: noi.length, amanate: amanate.length };
 
   for (const ref of deImportat) {
     try {
@@ -292,6 +315,7 @@ export async function ruleaza(opts = {}) {
   spune(`  în carantină:     ${rezultate.carantina.length}`);
   spune(`  fără preț (așteptare): ${rezultate.faraPret.length}`);
   spune(`  erori:            ${rezultate.erori.length}`);
+  if (amanate.length) spune(`  amânate (lotul următor): ${amanate.length} din ${noi.length} detectate`);
   if (rezultate.excluse.length) spune(`  mărci scoase din catalog: ${rezultate.excluse.length} (${[...new Set(rezultate.excluse.map((e) => e.brand))].join(', ')})`);
 
   for (const c of rezultate.carantina.slice(0, 10)) spune(`   carantină ${c.id}: ${c.titlu} → ${c.motive.join('; ')}`);
@@ -364,12 +388,14 @@ export async function ruleaza(opts = {}) {
     source: 'pandashop_sync', actor, dry_run: false,
     started_at: new Date(t0).toISOString(), finished_at: new Date().toISOString(),
     rows_total: totalIncercate, rows_created: create, rows_skipped: rezultate.faraPret.length,
-    errors: rezultate.erori, notes: `carantină: ${rezultate.carantina.length}`,
+    errors: rezultate.erori,
+    notes: `carantină: ${rezultate.carantina.length}${amanate.length ? `; amânate: ${amanate.length} din ${noi.length} detectate (lot de ${maxNoi})` : ''}`,
   }]);
 
   if (create > 0) await reimprospateazaContoarele(spune);
 
   spune(`\n  create: ${create} produse`);
+  if (amanate.length) spune(`  rămân ${amanate.length} produse noi pentru rulările următoare (lot de ${maxNoi}/rulare)`);
   spune(`gata în ${Math.round((Date.now() - t0) / 1000)}s`);
   return { ...rezultate, jurnal, dryRun: false, create, durata: Date.now() - t0 };
 }
@@ -381,7 +407,7 @@ export async function ruleaza(opts = {}) {
 export async function ruleazaCuLacat(opts = {}) {
   const cine = opts.actor ?? 'sync';
   if (!(await iaLacatul(cine))) {
-    return { oprit: 'lacat_ocupat', jurnal: ['o altă rulare e în curs; se sare peste'], importate: [], carantina: [], faraPret: [], erori: [], excluse: [] };
+    return { oprit: 'lacat_ocupat', jurnal: ['o altă rulare e în curs; se sare peste'], importate: [], carantina: [], faraPret: [], erori: [], excluse: [], detectate: 0, amanate: 0 };
   }
   try {
     return await ruleaza(opts);

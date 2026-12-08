@@ -92,13 +92,14 @@ test('pragurile întrerupătorului stau în configurare, nu în cod', () => {
   assert.ok(config.breakers.maxNewPerRun > 0);
 });
 
-test('peste pragul de produse noi, rularea se oprește', async () => {
+test('peste lotul de produse noi, detectorul raportează tot — importul împarte în loturi', async () => {
   const prag = config.breakers.maxNewPerRun;
   const ids = Array.from({ length: prag + 1 }, (_, i) => `nou-${i}`);
   const { noi } = await detecteaza({ cunoscute: new Set(), source: sursaFalsa([ids]), full: true });
-  assert.ok(noi.length > prag, `${noi.length} trebuie să depășească pragul de ${prag}`);
-  /* Verificarea pragului trăiește în `import.mjs`; aici se demonstrează că
-     detectorul chiar produce numărul care o declanșează. */
+  assert.ok(noi.length > prag, `${noi.length} trebuie să depășească lotul de ${prag}`);
+  /* Împărțirea în loturi trăiește în `import.mjs` (`alegeLot`, testat acolo);
+     aici se demonstrează că detectorul produce numărul care o declanșează —
+     fără să arunce: o restanță mare nu mai oprește nimic la detecție. */
 });
 
 test('o enumerare goală e tratată ca structură schimbată, nu ca „nimic nou"', async () => {

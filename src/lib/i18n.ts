@@ -246,4 +246,30 @@ const ru: Dict = {
 
 export const dictionaries: Readonly<Record<Locale, Dict>> = { ro, ru };
 
-export const t = (locale: Locale): Dict => dictionaries[locale];
+/* Localele necunoscute deja semnalate: avertismentul se scrie o dată per
+   valoare, nu la fiecare randare — altfel jurnalul se umple cu aceeași linie. */
+const localeNecunoscute = new Set<string>();
+
+/**
+ * Dicționarul pentru o limbă. Pentru orice valoare din afara {ro, ru} cade pe
+ * română, nu pe `undefined`.
+ *
+ * De ce: paginile primesc `locale` din parametrii rutei și îl castează
+ * `as Locale` fără verificare proprie — singura verificare e în layout
+ * (`hasLocale` → `notFound`). Orice randare care ajunge la componente pe
+ * lângă gardul ăla (metadate, granițe de eroare/404, cereri de roboți cu
+ * prefixe de limbă inventate) primea `dictionaries[locale] === undefined`,
+ * iar primul `d.summer` / `d.perTyre` / `d.supplierStock` arunca TypeError
+ * și pagina cădea întreagă pentru o etichetă. Calea next-intl are deja
+ * fallback la `defaultLocale` (src/i18n/request.ts); dicționarul ăsta nu
+ * avea. Acum ambele se poartă la fel: pagina se randează, în română.
+ */
+export const t = (locale: Locale): Dict => {
+  const dict = dictionaries[locale];
+  if (dict) return dict;
+  if (!localeNecunoscute.has(locale)) {
+    localeNecunoscute.add(locale);
+    console.warn(`[i18n] locale necunoscut „${locale}” — se folosește dicționarul ro`);
+  }
+  return dictionaries.ro;
+};

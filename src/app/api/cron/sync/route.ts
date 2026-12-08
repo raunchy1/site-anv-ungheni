@@ -190,8 +190,9 @@ export async function GET(request: Request) {
 
     /* ------------------------------------------------------ produse noi */
     const { ruleazaCuLacat } = await import("../../../../../tools/sync/pandashop/import.mjs");
-    /* `?max=N` ridică pragul de produse noi pentru O rulare — după o pauză a
-       cronului, când restanța e reală. */
+    /* `?max=N` mărește lotul de produse noi al unei rulări — după o pauză a
+       cronului, când restanța e reală și vrei s-o golești mai repede decât
+       în loturi de câte 100. Fără el, lotul e `maxNewPerRun` din config. */
     const max = Number(url.searchParams.get("max")) || undefined;
     const r = await ruleazaCuLacat({
       apply,
@@ -211,11 +212,15 @@ export async function GET(request: Request) {
     const noi = r.importate?.length ?? 0;
     const carantina = r.carantina?.length ?? 0;
     const faraPret = r.faraPret?.length ?? 0;
+    /* Restanța peste lotul rulării: nu e o eroare, e progres raportat —
+       produsele amânate se procesează la rulările următoare. */
+    const amanate = r.amanate ?? 0;
+    const detectate = r.detectate ?? noi;
 
     /* Se scrie doar când e ceva de spus. O alertă la fiecare 3 ore, cu „0 produse
        noi", ar fi ignorată în două zile, iar apoi ar fi ignorată și cea care
        contează. */
-    if (noi > 0 || carantina > 0) {
+    if (noi > 0 || carantina > 0 || amanate > 0) {
       const lista = (r.importate ?? [])
         .map((x: { rand: { title_ro: string; price_mdl: number; slug_ro: string } }) =>
           `· ${x.rand.title_ro} — ${x.rand.price_mdl} MDL\n  https://anvelope-ungheni.md/${x.rand.slug_ro}`)
@@ -230,6 +235,7 @@ export async function GET(request: Request) {
           noi ? `${noi} produse noi importate:\n${lista}` : "Niciun produs nou importat.",
           carantina ? `\n${carantina} în carantină, de verificat în admin:\n${cara}` : "",
           faraPret ? `\n${faraPret} fără preț la ei — se reverifică la următoarea rulare.` : "",
+          amanate ? `\n${amanate} produse noi rămân amânate pentru rulările următoare (din ${detectate} detectate; se procesează în loturi, câte un lot pe rulare).` : "",
         ].filter(Boolean).join("\n"),
       );
     }
@@ -269,6 +275,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ok: true, mode, noi, carantina, faraPret,
+      detectate, amanate,
       erori: r.erori?.length ?? 0,
       durata_s: Math.round((Date.now() - inceput) / 1000),
       dryRun: !apply,

@@ -76,8 +76,12 @@ export const config = {
 
   /* Întrerupătorul din Partea G.1. Implicit: OPRIRE, nu continuare. */
   breakers: {
-    /* Peste atâtea produse noi într-o singură rulare, ceva e greșit: catalogul
-       lor nu crește cu sute de anvelope pe noapte. Se oprește, nu continuă. */
+    /* Lotul maxim de produse noi al unei rulări. Peste el, restul se amână
+       pentru rulările următoare (nu se mai oprește rularea): catalogul lor nu
+       crește cu sute de anvelope pe noapte, deci o rulare nu are voie să
+       scrie mai mult de atâtea dintr-o dată; dar o restanță reală, acumulată
+       cât cronul a stat, trebuie să se golească în câteva rulări, nu să
+       blocheze importul. Oprirea pentru date suspecte rămâne la carantină. */
     maxNewPerRun: 100,
     maxQuarantineShare: 0.30,
     maxParseFailureRate: 0.05,

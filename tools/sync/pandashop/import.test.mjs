@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeaza, REZERVATE, esteExclus } from './import.mjs';
+import { normalizeaza, REZERVATE, esteExclus, alegeLot } from './import.mjs';
 import { slugRo, slugRu, titluCatalog } from './slug.mjs';
 import { calculeazaPret, rotunjeste } from './pricing.mjs';
 
@@ -279,4 +279,66 @@ test('esteExclus nu ține cont de majuscule sau spații', () => {
   assert.equal(esteExclus('Michelin'), false);
   assert.equal(esteExclus(null), false, 'brand lipsă nu înseamnă brand exclus');
   assert.equal(esteExclus(''), false);
+});
+
+/*
+ * Loturile de produse noi. Pe 8 decembrie 2026, după o lună cu task-urile
+ * moarte (lipsea curl din imagine), rularea a găsit 589 de produse noi și
+ * pragul de 100 a oprit-o fără să scrie — restanța reală bloca importul
+ * pentru totdeauna. Acum pragul e mărimea lotului: se procesează 100,
+ * restul se amână și se reiau la rularea următoare.
+ */
+const refuri = (n) => Array.from({ length: n }, (_, i) => ({ id: String(i).padStart(8, '0') }));
+
+test('589 de candidați → 100 procesați, 489 amânați', () => {
+  const { lot, amanate } = alegeLot(refuri(589), 100);
+  assert.equal(lot.length, 100);
+  assert.equal(amanate.length, 489);
+  assert.equal(lot[0].id, '00000000');
+  assert.equal(lot.at(-1).id, '00000099');
+  assert.equal(amanate[0].id, '00000100', 'amânatele continuă exact de unde s-a oprit lotul');
+});
+
+test('ordinea e deterministă, indiferent de ordinea detectării', () => {
+  const ids = ['105f6fc6-c8f0-11e4-9153-d43d7ef8efab', '00170643', '170643', '09999999', '00000001'];
+  const a = alegeLot(ids.map((id) => ({ id })), 100).lot.map((r) => r.id);
+  const b = alegeLot([...ids].reverse().map((id) => ({ id })), 100).lot.map((r) => r.id);
+  assert.deepEqual(a, b, 'aceeași mulțime → același lot, de fiecare dată');
+  /* Comparație de text: „00170643" și „170643" sunt ID-uri distincte și
+     rămân distincte în ordine, nu se contopesc ca numere egale. */
+  assert.deepEqual(a, ['00000001', '00170643', '09999999', '105f6fc6-c8f0-11e4-9153-d43d7ef8efab', '170643']);
+});
+
+test('rularea următoare continuă restanța, fără suprapuneri, până se golește', () => {
+  let ramase = refuri(589);
+  const vazute = new Set();
+  const marimi = [];
+  while (ramase.length) {
+    const { lot, amanate } = alegeLot(ramase, 100);
+    marimi.push(lot.length);
+    for (const r of lot) {
+      assert.ok(!vazute.has(r.id), `${r.id} procesat de două ori`);
+      vazute.add(r.id);
+    }
+    ramase = amanate;   // ce ar detecta rularea următoare: lotul e deja în pandashop_seen
+  }
+  assert.deepEqual(marimi, [100, 100, 100, 100, 100, 89], '589 se golesc în 6 rulări');
+  assert.equal(vazute.size, 589);
+});
+
+test('sub prag, rularea e neschimbată: tot se procesează, nimic amânat', () => {
+  const { lot, amanate } = alegeLot(refuri(37), 100);
+  assert.equal(lot.length, 37);
+  assert.equal(amanate.length, 0);
+  const gol = alegeLot([], 100);
+  assert.deepEqual(gol, { lot: [], amanate: [] });
+});
+
+test('limita explicită mai mică decât pragul e respectată', () => {
+  const { lot, amanate } = alegeLot(refuri(50), 100, 10);
+  assert.equal(lot.length, 10);
+  assert.equal(amanate.length, 40);
+  const ridicat = alegeLot(refuri(589), 600);
+  assert.equal(ridicat.lot.length, 589, '`?max=` ridicat golește restanța dintr-o rulare');
+  assert.equal(ridicat.amanate.length, 0);
 });

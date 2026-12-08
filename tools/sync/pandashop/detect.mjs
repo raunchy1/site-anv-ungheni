@@ -58,10 +58,13 @@ async function main() {
   const source = config.source === 'feed' ? createFeedSource() : createHtmlSource(http);
   const { noi, pagini, declarat } = await detecteaza({ cunoscute, source, full });
 
-  /* Întrerupătorul. Implicit: oprire. */
+  /* Enumerarea goală rămâne oprire: e semn de structură schimbată, nu de
+     restanță. Peste lotul de `maxNewPerRun` nu mai e oprire — importul
+     procesează în loturi și amână restul (vezi `alegeLot` în import.mjs);
+     aici doar se anunță. */
   if (pagini > 0 && declarat === 0) throw new Error('enumerarea a întors 0 produse — structura lor s-a schimbat');
   if (noi.length > config.breakers.maxNewPerRun) {
-    throw new Error(`${noi.length} produse noi într-o rulare, peste pragul de ${config.breakers.maxNewPerRun} — se oprește`);
+    console.log(`· ${noi.length} produse noi, peste lotul de ${config.breakers.maxNewPerRun}/rulare — importul le va procesa în loturi, restul rămân pentru rulările următoare`);
   }
 
   console.log(`· ${full ? 'enumerare completă' : 'rulare rapidă'}: ${pagini} pagini, ${Math.round((Date.now() - t0) / 1000)}s`);
