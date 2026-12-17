@@ -36,20 +36,22 @@ const nextConfig: NextConfig = {
   agentRules: false,
   images: {
     /**
-     * Imaginile NU mai trec prin `/_next/image`. Redimensionarea o face
-     * Supabase, prin `render/image`, si tot el le serveste de pe CDN-ul lui.
-     * Motivul complet e in `src/lib/image-loader.ts`; pe scurt, cele 23.099 de
-     * fotografii de catalog nu incap in cele 5.000 de transformari pe luna pe
-     * care le da planul Hobby.
-     *
-     * Odata cu loader-ul propriu devin inerte optiunile care configurau
-     * optimizatorul Vercel — `remotePatterns`, `formats`, `dangerouslyAllowSVG`,
-     * `contentDispositionType`, `contentSecurityPolicy` — si au fost scoase ca
-     * sa nu para ca mai apara ceva. Formatul se negociaza acum din `Accept`,
-     * deci WebP-ul ramane; iar SVG-urile le lasa loader-ul neatinse.
+     * Redimensionarea o face optimizatorul Next (`/_next/image`, sharp) pe
+     * containerul Coolify/Contabo — fara taxa per imagine. Inainte o facea
+     * Supabase prin `render/image` (loaderul din `src/lib/image-loader.ts`,
+     * ramas nefolosit): 100 de imagini incluse in Pro, apoi $5/1.000, iar
+     * contorul ajunsese la 4.754 pe 17 dec. 2026. Optimizatorul pastreaza
+     * raportul originalului, deci bugul vechi de decupare nu exista aici.
+     * SVG-urile raman neatinse (`dangerouslyAllowSVG` oprit, ca inainte).
      */
-    loader: "custom",
-    loaderFile: "./src/lib/image-loader.ts",
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "tzzycvsbnlurypfstisc.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
+    formats: ["image/webp"],
     /**
      * Cardurile au maximum 280px pe desktop si ~45vw pe mobil.
      * Lista implicita a Next genereaza 8 variante pe care nu le cere nimeni.
